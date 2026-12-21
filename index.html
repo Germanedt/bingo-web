@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2347d9">
 <title>Bingo en sala</title>
-<meta name="description" content="Bingo multijugador por código de sala: hasta 10 jugadores, 1 o 2 tarjetas aleatorias cada uno, pensado para el celular.">
+<meta name="description" content="Bingo multijugador por código de sala: hasta 20 jugadores, 1 o 2 tarjetas aleatorias cada uno, pensado para el celular.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
@@ -73,7 +73,7 @@ input.code{text-transform:uppercase;letter-spacing:.3em;text-align:center;font-f
 <div id="app">
   <section id="s-home">
     <h1 class="logo"><span class="sr">Bingo</span><span class="ball" aria-hidden="true"><span>B</span></span><span class="ball" aria-hidden="true"><span>I</span></span><span class="ball" aria-hidden="true"><span>N</span></span><span class="ball" aria-hidden="true"><span>G</span></span><span class="ball" aria-hidden="true"><span>O</span></span></h1>
-    <p class="sub">Juega con hasta 10 personas usando un código de sala.</p>
+    <p class="sub">Juega con hasta 20 personas usando un código de sala.</p>
     <p id="invite" class="hidden" style="text-align:center;margin:0 0 16px;font-weight:600;color:var(--ink);background:var(--gold);border:3px solid var(--ink);border-radius:14px;padding:10px 12px"></p>
     <div class="panel">
       <label for="name">Tu nombre</label>
@@ -112,7 +112,7 @@ input.code{text-transform:uppercase;letter-spacing:.3em;text-align:center;font-f
       </div>
     </div>
     <div class="panel">
-      <span class="lbl">Jugadores <b id="l-count">0</b> de 10</span>
+      <span class="lbl">Jugadores <b id="l-count">0</b> de 20</span>
       <ul class="slots" id="l-slots"></ul>
     </div>
     <div class="panel">
@@ -228,7 +228,7 @@ async function connectDb(){
 (function(){
 var $=function(s){return document.querySelector(s)};
 var db=null, S=null, room=null, players=[], playersLive=false, unsubs=[], generating=false, cardsKey="", marks=new Set(), nextArmed=false;
-var CH="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+var CH="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", MAXP=20;
 var AVC=["#ffc21a","#17c58f","#ff9db0","#7ad7ff","#c8b3ff","#ffa24d"];
 
 function store(v){try{if(v===undefined){var r=localStorage.getItem("bingo.session");return r?JSON.parse(r):null}
@@ -334,12 +334,12 @@ async function joinRoom(){
     if(mine){enter(code,UID,mine.name);return}
     if(list.some(function(p){return (p.name||"").toLowerCase()===name.toLowerCase()})){msg("Ese nombre ya está en uso en la sala");return}
     if(r.status!=="lobby"){msg("La partida ya inició");return}
-    if(list.length>=10){msg("La sala está llena (10 jugadores)");return}
+    if(list.length>=MAXP){msg("La sala está llena (20 jugadores)");return}
     var pid=UID;
     await db.doc("rooms/"+code+"/players/"+pid).set({name:name,cardCount:2,joinedAt:Date.now(),round:0,cards:[],marks:[],bingoRound:0});
     var ps2=await db.collection("rooms/"+code+"/players").get();
     var l2=ps2.docs.map(pl).sort(function(a,b){return (a.joinedAt-b.joinedAt)||(a.id<b.id?-1:1)});
-    if(l2.findIndex(function(p){return p.id===pid})>=10){await db.doc("rooms/"+code+"/players/"+pid).delete();msg("La sala está llena (10 jugadores)");return}
+    if(l2.findIndex(function(p){return p.id===pid})>=MAXP){await db.doc("rooms/"+code+"/players/"+pid).delete();msg("La sala está llena (20 jugadores)");return}
     enter(code,pid,name);
   }catch(e){msg("No se pudo unir a la partida"+why(e))}
 }
@@ -364,7 +364,7 @@ function renderLobby(m){
   fillCode(S.code);
   $("#l-count").textContent=players.length;
   var ul=$("#l-slots");ul.textContent="";
-  for(var i=0;i<10;i++){
+  for(var i=0;i<players.length;i++){
     var li=document.createElement("li"),p=players[i];
     if(p){li.className="on";li.appendChild(avatar(p.name));var n=document.createElement("span");n.textContent=p.name;li.appendChild(n);
       var t=document.createElement("span");t.className="tag";
@@ -372,6 +372,8 @@ function renderLobby(m){
     else li.textContent="Lugar libre";
     ul.appendChild(li);
   }
+  var free=MAXP-players.length;
+  if(free>0){var fl=document.createElement("li");fl.textContent=free+(free===1?" lugar libre":" lugares libres");ul.appendChild(fl)}
   document.querySelectorAll("#l-seg button").forEach(function(b){b.classList.toggle("on",+b.dataset.n===(m.cardCount||2))});
   var host=isHost();
   $("#btn-start").classList.toggle("hidden",!host);

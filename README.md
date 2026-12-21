@@ -36,4 +36,4 @@ Sin este paso el acceso anónimo falla en producción.
 
 - La configuración de Firebase en `index.html` es pública por diseño. Lo que protege los datos son las reglas.
 - Cada jugador es una identidad anónima de Firebase. Si borra los datos del navegador, pierde su lugar en la sala.
-- El límite de 10 jugadores lo aplica la app, no las reglas de Firestore.
+- El límite de 20 jugadores lo aplica la app, no las reglas de Firestore.
