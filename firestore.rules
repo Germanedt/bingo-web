@@ -29,13 +29,13 @@ service cloud.firestore {
           && (request.resource.data.winnerPid == null || request.resource.data.winnerPid is string)
         )
         ||
-        // Cualquier jugador de la sala puede cantar bingo, solo si nadie lo cantó antes.
+        // Un jugador de la sala puede cantar bingo si tiene al menos 15 marcas y nadie lo cantó antes.
         (
           resource.data.status == 'playing'
           && resource.data.claimPid == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimPid'])
           && request.resource.data.claimPid == request.auth.uid
-          && exists(/databases/$(database)/documents/rooms/$(code)/players/$(request.auth.uid))
+          && get(/databases/$(database)/documents/rooms/$(code)/players/$(request.auth.uid)).data.marks.size() >= 15
         )
       );
 
