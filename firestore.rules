@@ -8,27 +8,47 @@ service cloud.firestore {
       // Solo el creador (su uid anónimo) abre la sala, siempre en lobby y en ronda 0.
       allow create: if request.auth != null
         && code.size() == 5
-        && request.resource.data.keys().hasOnly(['hostPid', 'status', 'round', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['hostPid', 'status', 'round', 'createdAt', 'claimPid', 'kicked', 'winnerPid'])
         && request.resource.data.hostPid == request.auth.uid
         && request.resource.data.status == 'lobby'
-        && request.resource.data.round == 0;
+        && request.resource.data.round == 0
+        && request.resource.data.claimPid == null
+        && request.resource.data.winnerPid == null
+        && request.resource.data.kicked.size() == 0;
 
-      // Solo el anfitrión cambia el estado y la ronda.
-      allow update: if request.auth != null
-        && resource.data.hostPid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'round'])
-        && request.resource.data.status in ['lobby', 'playing']
-        && request.resource.data.round is int;
+      allow update: if request.auth != null && (
+        // El anfitrión controla estado, ronda, validación del bingo y expulsiones.
+        (
+          resource.data.hostPid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'round', 'claimPid', 'kicked', 'winnerPid'])
+          && request.resource.data.status in ['lobby', 'playing', 'ended']
+          && request.resource.data.round is int
+          && request.resource.data.kicked is list
+          && request.resource.data.kicked.size() <= 20
+          && (request.resource.data.claimPid == null || request.resource.data.claimPid is string)
+          && (request.resource.data.winnerPid == null || request.resource.data.winnerPid is string)
+        )
+        ||
+        // Un jugador de la sala puede cantar bingo si tiene al menos 15 marcas y nadie lo cantó antes.
+        (
+          resource.data.status == 'playing'
+          && resource.data.claimPid == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimPid'])
+          && request.resource.data.claimPid == request.auth.uid
+          && get(/databases/$(database)/documents/rooms/$(code)/players/$(request.auth.uid)).data.marks.size() >= 15
+        )
+      );
 
       allow delete: if false;
 
       match /players/{pid} {
         allow read: if request.auth != null;
 
-        // Cada persona crea solo su propio jugador, y solo mientras la sala está en lobby.
+        // Cada persona crea solo su propio jugador, solo en lobby y si no fue expulsada.
         allow create: if request.auth != null
           && pid == request.auth.uid
           && get(/databases/$(database)/documents/rooms/$(code)).data.status == 'lobby'
+          && !(request.auth.uid in get(/databases/$(database)/documents/rooms/$(code)).data.kicked)
           && request.resource.data.keys().hasOnly(['name', 'cardCount', 'joinedAt', 'round', 'cards', 'marks', 'bingoRound'])
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1
@@ -37,7 +57,7 @@ service cloud.firestore {
           && request.resource.data.cards.size() <= 2
           && request.resource.data.marks.size() <= 30;
 
-        // Cada persona edita solo lo suyo: tarjetas, marcas, bingo.
+        // Cada persona edita solo lo suyo: tarjetas y marcas.
         allow update: if request.auth != null
           && pid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cardCount', 'round', 'cards', 'marks', 'bingoRound'])
@@ -45,7 +65,10 @@ service cloud.firestore {
           && request.resource.data.cards.size() <= 2
           && request.resource.data.marks.size() <= 30;
 
-        allow delete: if request.auth != null && pid == request.auth.uid;
+        // Cada persona puede salir; el anfitrión puede expulsar.
+        allow delete: if request.auth != null
+          && (pid == request.auth.uid
+              || get(/databases/$(database)/documents/rooms/$(code)).data.hostPid == request.auth.uid);
       }
     }
   }
