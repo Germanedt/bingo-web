@@ -294,6 +294,47 @@ function genCard(){
   return {cells:cells};
 }
 
+/* Validez: 15 números, 5 por fila, 1 a 3 por columna, rango por columna, ascendentes y sin repetir. */
+function isValidCard(cells){
+  if(!cells||cells.length!==27)return false;
+  var all=cells.filter(Boolean);
+  if(all.length!==15||new Set(all).size!==15)return false;
+  for(var r=0;r<3;r++){var n=0;for(var c=0;c<9;c++)if(cells[r*9+c])n++;if(n!==5)return false}
+  for(var c2=0;c2<9;c2++){
+    var lo=c2===0?1:c2*10,hi=c2===8?90:c2*10+9,prev=0,cnt=0;
+    for(var r2=0;r2<3;r2++){var v=cells[r2*9+c2];if(!v)continue;cnt++;if(v<lo||v>hi||v<=prev)return false;prev=v}
+    if(cnt<1)return false;
+  }
+  return true;
+}
+function sig(card){return card.cells.join(",")}
+/* Tarjeta válida y distinta de todas las que están en "taken" (que la recibe). */
+function uniqueCard(taken){
+  var c;
+  do{c=genCard()}while(!isValidCard(c.cells)||taken.has(sig(c)));
+  taken.add(sig(c));return c;
+}
+function rankCmp(a,b){return (a.joinedAt-b.joinedAt)||(a.id<b.id?-1:1)}
+var fixing=false;
+/* Si otro jugador (anterior en la sala) tiene una tarjeta igual a alguna mía, o la mía no es válida, la reemplazo. */
+function ensureUnique(m){
+  if(fixing||m.round!==room.round||!(m.cards||[]).length)return;
+  var taken=new Set();
+  players.forEach(function(p){
+    if(p.id!==m.id&&p.round===room.round&&rankCmp(p,m)<0)(p.cards||[]).forEach(function(c){taken.add(sig(c))});
+  });
+  var cards=(m.cards||[]).slice(),mk=Array.from(marks),changed=false;
+  cards.forEach(function(c,i){
+    if(!isValidCard(c.cells)||taken.has(sig(c))){
+      cards[i]=uniqueCard(taken);changed=true;
+      mk=mk.filter(function(k){return k.indexOf(i+":")!==0});
+    }else taken.add(sig(c));
+  });
+  if(!changed)return;
+  fixing=true;
+  meDoc().update({cards:cards,marks:mk}).then(function(){fixing=false},function(){fixing=false;msg("No se pudieron ajustar las tarjetas")});
+}
+
 /* ---- helpers de datos ---- */
 function meDoc(){return db.doc("rooms/"+S.code+"/players/"+S.pid)}
 function roomDoc(){return db.doc("rooms/"+S.code)}
@@ -450,7 +491,9 @@ function renderGame(m){
   if(m.round!==room.round){
     if(!generating){
       generating=true;
-      var cards=[];for(var i=0;i<(m.cardCount||2);i++)cards.push(genCard());
+      var taken=new Set();
+      players.forEach(function(p){if(p.id!==m.id&&p.round===room.round)(p.cards||[]).forEach(function(c){taken.add(sig(c))})});
+      var cards=[];for(var i=0;i<(m.cardCount||2);i++)cards.push(uniqueCard(taken));
       var upd={cards:cards,round:room.round,marks:[],bingoRound:0};
       meDoc().update(upd).then(function(){generating=false},function(){generating=false;msg("No se pudieron generar las tarjetas")});
     }
@@ -458,6 +501,7 @@ function renderGame(m){
   }
   var key=room.round+"|"+(m.cards||[]).map(function(c){return c.cells.join(",")}).join("|");
   if(key!==cardsKey){cardsKey=key;marks=new Set(m.marks||[]);buildCards(m.cards||[])}
+  ensureUnique(m);
   // bloqueo y validación de bingo
   var locked=room.status!=="playing"||!!room.claimPid;
   $("#cards").classList.toggle("locked",locked);
